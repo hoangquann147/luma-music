@@ -40,3 +40,7 @@ Kiểm tra cài/gỡ trong môi trường chưa có Luma Rust đăng ký:
 Script dùng thư mục test trong `.build-tools`, xác minh phiên bản, công cụ, Start Menu và uninstall; không dùng hồ sơ thư viện thật. `src-tauri/target` và `.build-tools/installer-payload` là đầu ra trung gian, không phải bản phân phối cho người dùng.
 
 Mã Electron cũ còn trong lịch sử/thư mục legacy, không phải backend của bản 1.0.0 này. Xem [ghi chú phát hành](RELEASE-NOTES-1.0.0.md), [Google Drive](GOOGLE-DRIVE-SETUP.md) và [giấy phép công cụ](THIRD-PARTY-NOTICES.md).
+
+## Linux Mint 22
+
+Xem [LINUX-MINT.md](LINUX-MINT.md) cho bộ cài .deb amd64, chọn USB DAC, ALSA Purist và cách build/kiểm tra Linux.

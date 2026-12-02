@@ -8,6 +8,7 @@ use std::{
 };
 
 fn tools() -> PathBuf {
+    if cfg!(target_os="linux"){return PathBuf::from("/usr/bin")}
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../.build-tools/native/resources/tools")
 }
 fn app() -> (tempfile::TempDir, Arc<App>) {
@@ -57,7 +58,7 @@ fn fixture(directory: &Path, ext: &str, title: &str, album: &str) -> PathBuf {
     .chain([path_string(&target)])
     .collect::<Vec<_>>();
     run(
-        &tools().join("ffmpeg.exe"),
+        &tools().join(if cfg!(windows){"ffmpeg.exe"}else{"ffmpeg"}),
         &args,
         None,
         Duration::from_secs(20),
@@ -338,6 +339,7 @@ fn settings_reject_relative_paths_and_profile_as_library() {
         .is_err());
 }
 #[test]
+#[cfg(windows)]
 fn credentials_are_protected_by_windows_not_plaintext() {
     let (_, app) = app();
     let secret = json!({"refresh_token":"[REDACTED]"});
@@ -397,7 +399,7 @@ fn native_decoder_matches_ffmpeg_pcm_and_seeks_exactly() {
  for (ext,codec) in [("mp3","libmp3lame"),("m4a","aac")] {
  let path=temp.path().join(format!("original.{ext}"));
  let args=["-v","error","-f","lavfi","-i","sine=frequency=440:duration=1","-c:a",codec].map(String::from).into_iter().chain([path_string(&path)]).collect::<Vec<_>>();
- run(&tools().join("ffmpeg.exe"),&args,None,Duration::from_secs(20),|_|{}).unwrap();
+ run(&tools().join(if cfg!(windows){"ffmpeg.exe"}else{"ffmpeg"}),&args,None,Duration::from_secs(20),|_|{}).unwrap();
  let original=fs::read(&path).unwrap();let track=library::metadata(&app,&path,"local").unwrap();
  assert_eq!(track["lossless"],false);assert!(track["duration"].as_f64().unwrap()>0.);
  assert_eq!(original,fs::read(path).unwrap());

@@ -53,7 +53,7 @@ pub fn path_string(p: &Path) -> String {
         .to_string()
 }
 pub fn same(a: &Path, b: &Path) -> bool {
-    path_string(a).eq_ignore_ascii_case(&path_string(b))
+    if cfg!(windows){path_string(a).eq_ignore_ascii_case(&path_string(b))}else{a==b}
 }
 pub fn read_json(p: &Path) -> Result<Value> {
     serde_json::from_slice(&fs::read(p).map_err(err)?).map_err(err)
@@ -353,10 +353,10 @@ impl App {
         if name == "ffprobe" {
             let ff = s(&settings["settings"], "ffmpegPath");
             if Path::new(ff).is_absolute() {
-                return Path::new(ff).parent().unwrap().join("ffprobe.exe");
+                return Path::new(ff).parent().unwrap().join(if cfg!(windows){"ffprobe.exe"}else{"ffprobe"});
             }
         }
-        let bundled = self.tools.join(format!("{name}.exe"));
+        let bundled = self.tools.join(if cfg!(windows){format!("{name}.exe")}else{name.into()});
         if bundled.exists() {
             bundled
         } else {
@@ -439,11 +439,30 @@ pub fn protect(v: &[u8]) -> Result<Vec<u8>> {
 pub fn unprotect(v: &[u8]) -> Result<Vec<u8>> {
     crypt(v, false)
 }
-#[cfg(not(windows))]
+#[cfg(not(any(windows,target_os="linux")))]
 pub fn protect(_: &[u8]) -> Result<Vec<u8>> {
     Err("Kho khóa hệ điều hành chưa được hỗ trợ trên nền tảng này.".into())
 }
-#[cfg(not(windows))]
+#[cfg(not(any(windows,target_os="linux")))]
 pub fn unprotect(_: &[u8]) -> Result<Vec<u8>> {
     Err("Kho khóa hệ điều hành chưa được hỗ trợ trên nền tảng này.".into())
+}
+
+#[cfg(target_os="linux")]
+fn keyring(args:&[&str],input:Option<&[u8]>)->Result<Vec<u8>> {
+    let mut process=command(Path::new("/usr/bin/secret-tool")).args(args).stdin(if input.is_some(){Stdio::piped()}else{Stdio::null()}).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(err)?;
+    if let Some(bytes)=input {process.stdin.take().unwrap().write_all(bytes).map_err(err)?;}
+    let deadline=Instant::now()+Duration::from_secs(15);
+    loop {if process.try_wait().map_err(err)?.is_some(){let output=process.wait_with_output().map_err(err)?;if !output.status.success(){return Err("Không truy cập được Login Keyring. Mở khóa Passwords and Keys rồi thử lại.".into())}return Ok(output.stdout)}if Instant::now()>deadline{let _=process.kill();let _=process.wait();return Err("Login Keyring đang khóa/chưa sẵn sàng.".into())}std::thread::sleep(Duration::from_millis(20));}
+}
+#[cfg(target_os="linux")]
+pub fn protect(bytes:&[u8])->Result<Vec<u8>> {
+    let key=id();keyring(&["store","--label=Luma OAuth","application","app.luma.rust","token",&key],Some(STANDARD.encode(bytes).as_bytes()))?;
+    Ok(format!("keyring:{key}").into_bytes())
+}
+#[cfg(target_os="linux")]
+pub fn unprotect(bytes:&[u8])->Result<Vec<u8>> {
+    let value=std::str::from_utf8(bytes).map_err(err)?;let key=value.strip_prefix("keyring:").ok_or("Tham chiếu Keyring không hợp lệ")?;valid_id(key)?;
+    let output=keyring(&["lookup","application","app.luma.rust","token",key],None)?;
+    STANDARD.decode(String::from_utf8_lossy(&output).trim()).map_err(err)
 }

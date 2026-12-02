@@ -17,7 +17,7 @@ use tauri::{
 
 struct DesktopControls {
     tray: Option<TrayIcon>,
-    #[cfg(windows)]
+    #[cfg(any(windows,target_os="linux"))]
     media: Option<souvlaki::MediaControls>,
     metadata_key: String,
     errors: Vec<String>,
@@ -42,17 +42,17 @@ pub fn install(handle: &AppHandle, state: Arc<App>) -> Result<()> {
         }
     };
     let tray_ready = tray.is_some();
-    #[cfg(windows)]
+    #[cfg(any(windows,target_os="linux"))]
     let media = match create_media(handle, state.clone()) {
         Ok(media) => Some(media),
         Err(error) => {
-            errors.push(format!("Windows SMTC chưa sẵn sàng: {error}"));
+            errors.push(format!("Điều khiển media chưa sẵn sàng: {error}"));
             None
         }
     };
     let controls = Arc::new(Mutex::new(DesktopControls {
         tray,
-        #[cfg(windows)]
+        #[cfg(any(windows,target_os="linux"))]
         media,
         metadata_key: "\0".to_owned(),
         errors,
@@ -189,17 +189,18 @@ fn create_tray(handle: &AppHandle, state: Arc<App>) -> Result<TrayIcon> {
         .map_err(err)
 }
 
-#[cfg(windows)]
+#[cfg(any(windows,target_os="linux"))]
 fn create_media(handle: &AppHandle, state: Arc<App>) -> Result<souvlaki::MediaControls> {
     use souvlaki::{MediaControls, PlatformConfig};
     let window = handle
         .get_webview_window("main")
         .ok_or("Không tìm thấy cửa sổ Luma.")?;
+    #[cfg(windows)]
     let hwnd = window.hwnd().map_err(err)?;
     let mut media = MediaControls::new(PlatformConfig {
         display_name: "Luma",
         dbus_name: "app.luma.rust",
-        hwnd: Some(hwnd.0 as *mut std::ffi::c_void),
+        hwnd: {#[cfg(windows)]{Some(hwnd.0 as *mut std::ffi::c_void)} #[cfg(target_os="linux")]{None}},
     })
     .map_err(err)?;
     let app = handle.clone();
@@ -209,7 +210,7 @@ fn create_media(handle: &AppHandle, state: Arc<App>) -> Result<souvlaki::MediaCo
     Ok(media)
 }
 
-#[cfg(windows)]
+#[cfg(any(windows,target_os="linux"))]
 fn transport_event(handle: &AppHandle, state: Arc<App>, event: souvlaki::MediaControlEvent) {
     use souvlaki::MediaControlEvent;
     match event {
@@ -239,7 +240,7 @@ fn transport_event(handle: &AppHandle, state: Arc<App>, event: souvlaki::MediaCo
     }
 }
 
-#[cfg(windows)]
+#[cfg(any(windows,target_os="linux"))]
 fn media_command(event: souvlaki::MediaControlEvent, state: &Value) -> Option<Value> {
     use souvlaki::{MediaControlEvent as Event, SeekDirection};
     let seek = |direction: SeekDirection, seconds: f64| {
@@ -285,7 +286,7 @@ fn remember_error(controls: &mut DesktopControls, message: String) {
     }
 }
 
-#[cfg(windows)]
+#[cfg(any(windows,target_os="linux"))]
 fn update_media(controls: &mut DesktopControls, app: &App, playback: &Value) -> Result<()> {
     use souvlaki::{MediaMetadata, MediaPlayback, MediaPosition};
     if let Some(tray) = controls.tray.as_ref() {
@@ -335,7 +336,7 @@ fn update_media(controls: &mut DesktopControls, app: &App, playback: &Value) -> 
     media.set_playback(status).map_err(err)
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows,target_os="linux")))]
 fn update_media(_controls: &mut DesktopControls, _app: &App, _playback: &Value) -> Result<()> {
     Ok(())
 }
@@ -409,9 +410,9 @@ pub fn status(handle: &AppHandle) -> Value {
         return json!({"trayReady":false,"smtcReady":false,"windowVisible":visible});
     };
     let controls = controls.lock().unwrap();
-    #[cfg(windows)]
+    #[cfg(any(windows,target_os="linux"))]
     let smtc = controls.media.is_some();
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows,target_os="linux")))]
     let smtc = false;
     json!({"trayReady":controls.tray.is_some(),"smtcReady":smtc,"windowVisible":visible,"error":controls.errors.last()})
 }
@@ -434,7 +435,7 @@ pub fn smoke_action(handle: &AppHandle, app: &Arc<App>, action: &str) -> Result<
         "toggle" | "next" | "previous" | "pause" | "resume" => {
             commands::dispatch(app, "audioCommand", vec![json!({"op":action})])?;
         }
-        #[cfg(windows)]
+        #[cfg(any(windows,target_os="linux"))]
         "mediaToggle" | "mediaNext" | "mediaPrevious" => {
             use souvlaki::MediaControlEvent as Event;
             transport_event(handle,app.clone(),match action {"mediaNext"=>Event::Next,"mediaPrevious"=>Event::Previous,_=>Event::Toggle});
@@ -464,7 +465,7 @@ mod tests {
         assert_eq!(safe_duration(1.25), Duration::from_millis(1250));
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows,target_os="linux"))]
     #[test]
     fn hardware_transport_maps_and_bounds_relative_seek() {
         use souvlaki::{MediaControlEvent as Event, SeekDirection};

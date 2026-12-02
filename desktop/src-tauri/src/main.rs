@@ -86,7 +86,7 @@ fn launch() -> Result<()> {
                     window = window.initialization_script(format!("window.__LUMA_NATIVE_SMOKE__=true;window.__LUMA_SMOKE_HOLD__={smoke_hold};window.__LUMA_SMOKE_CLOSE__={smoke_close};"))
                         .on_page_load(|view, payload| {
                             if payload.event() == tauri::webview::PageLoadEvent::Finished {
-                                let _ = view.eval(include_str!("smoke.js"));
+                                let _ = view.eval(if cfg!(target_os="linux"){include_str!("smoke-linux.js")}else{include_str!("smoke.js")});
                             }
                         });
                 }

@@ -65,6 +65,7 @@ pub fn external(url: &str) -> Result<Value> {
             .spawn()
             .map_err(err)?;
     }
+    #[cfg(target_os="linux")] {command(Path::new("/usr/bin/xdg-open")).arg(parsed.as_str()).spawn().map_err(err)?;}
     Ok(Value::Null)
 }
 impl App {

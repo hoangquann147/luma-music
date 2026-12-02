@@ -4,6 +4,7 @@ use crate::common::{err, Result};
 #[cfg(windows)]
 use wasapi::{AudioClient, AudioRenderClient, DeviceEnumerator, Direction, Handle, SampleType, StreamMode, WaveFormat};
 
+#[cfg(not(target_os="linux"))]
 pub struct Output {
     #[cfg(windows)] client: AudioClient,
     #[cfg(windows)] renderer: AudioRenderClient,
@@ -22,9 +23,10 @@ pub fn initialize_thread() -> Result<()> {
     #[cfg(windows)] { wasapi::initialize_mta().ok().map_err(err)?; }
     Ok(())
 }
+#[cfg(not(target_os="linux"))]
 impl Output {
     #[cfg(windows)]
-    pub fn open(rate: u32, channels: usize, bits: u32, exclusive: bool) -> Result<Self> {
+    pub fn open(rate: u32, channels: usize, bits: u32, exclusive: bool, _device: &str) -> Result<Self> {
         let enumerator = DeviceEnumerator::new().map_err(err)?;
         let device = enumerator.get_default_device(&Direction::Render).map_err(err)?;
         let mut client = device.get_iaudioclient().map_err(err)?;
@@ -111,6 +113,7 @@ impl Output {
         else { encode_integer(sample,self.valid_bits,self.container_bits,bytes); }
     }
 }
+#[cfg(not(target_os="linux"))]
 impl Drop for Output {
     fn drop(&mut self) { let _=self.pause(); }
 }

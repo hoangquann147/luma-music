@@ -6,7 +6,17 @@ use crate::common::*;
 use crossbeam_channel::{bounded,Receiver,Sender};
 use decode::Deck;
 use dsp::{Equalizer,fade_gains};
-use output::Output;
+#[cfg(not(target_os="linux"))] use output::Output;
+#[cfg(target_os="linux")] mod linux;
+#[cfg(target_os="linux")] use linux::Output;
+pub fn devices()->Value {
+    #[cfg(target_os="linux")] {linux::devices()}
+    #[cfg(not(target_os="linux"))] {json!([])}
+}
+pub fn valid_device(id:&str)->bool {
+    #[cfg(target_os="linux")] {linux::valid_device(id)}
+    #[cfg(not(target_os="linux"))] {id.is_empty()}
+}
 use serde_json::{json,Value};
 use std::{path::Path,sync::{Arc,Mutex,atomic::Ordering},time::{Duration,Instant}};
 
@@ -98,8 +108,8 @@ impl Worker {
                 self.eq.configure(&value,rate,channels)?;self.eq_value=value;
             }
             "configure"=>{
-                let old=b(&self.settings,"exclusiveMode");self.settings=self.app.settings();
-                if old!=b(&self.settings,"exclusiveMode"){
+                let old=b(&self.settings,"exclusiveMode");let old_device=s(&self.settings,"alsaDevice").to_owned();self.settings=self.app.settings();
+                if old!=b(&self.settings,"exclusiveMode")||old_device!=s(&self.settings,"alsaDevice"){
                     self.force_shared=false;
                     if let Some(deck)=&self.current {let(id,pos,playing)=(deck.id.clone(),deck.position,self.playing);self.load(&id,pos,playing)?;}
                 }
@@ -127,24 +137,25 @@ impl Worker {
         }
     }
     fn load(&mut self,id:&str,position:f64,playing:bool)->Result<()> {
-        if let Some(e)=&self.initialization_error{return Err(format!("Không khởi tạo được WASAPI: {e}"))}
+        if let Some(e)=&self.initialization_error{return Err(format!("Không khởi tạo được âm thanh: {e}"))}
         let track=self.app.track(id).ok_or("Bài hát không còn trong thư viện.")?;
         let duration=n(&track,"duration");let position=position.min((duration-0.001).max(0.0));
         let deck=Deck::open(id.to_owned(),Path::new(s(&track,"path")),duration,position,duration)?;
         // Release the previous exclusive client before negotiating another file's native format.
         self.output=None;self.playing=false;
         let requested=b(&self.settings,"exclusiveMode")&&!self.force_shared;
-        let (output,notice)=match Output::open(deck.rate,deck.channels,deck.bits,requested){
+        let (output,notice)=match Output::open(deck.rate,deck.channels,deck.bits,requested,s(&self.settings,"alsaDevice")){
             Ok(output)=>(output,None),
             Err(e) if requested=>{
-                let fallback=Output::open(deck.rate,deck.channels,deck.bits,false).map_err(|shared|format!("Exclusive: {e}. Shared cũng không mở được: {shared}"))?;
+                if cfg!(target_os="linux"){return Err(format!("Purist đã dừng: {e}. Không tự chuyển chế độ hoặc resample."))}
+                let fallback=Output::open(deck.rate,deck.channels,deck.bits,false,"").map_err(|shared|format!("Exclusive: {e}. Shared cũng không mở được: {shared}"))?;
                 (fallback,Some(format!("Không mở được WASAPI Exclusive (định dạng không hỗ trợ hoặc thiết bị đang bận). Đã chuyển sang Shared: {e}")))
             }
             Err(e)=>return Err(format!("Không mở được thiết bị âm thanh Shared: {e}")),
         };
         self.eq.configure(&self.eq_value,output.rate,output.channels)?;
         self.notice=notice;
-        if output.exclusive {self.notice=Some("WASAPI Exclusive: giữ sample rate/độ sâu bit gốc; volume phần mềm, EQ, Crossfade và Automix được bypass. Điều chỉnh âm lượng trên DAC/amp.".into());}
+        if output.exclusive {self.notice=Some(if cfg!(target_os="linux"){"ALSA Purist: giữ sample rate gốc, truyền PCM trực tiếp đến DAC; bỏ qua volume phần mềm, EQ, Crossfade và Automix. Chỉnh âm lượng trên DAC/amp.".into()}else{"WASAPI Exclusive: giữ sample rate/độ sâu bit gốc; volume phần mềm, EQ, Crossfade và Automix được bypass. Điều chỉnh âm lượng trên DAC/amp.".into()});}
         self.output=Some(output);self.current=Some(deck);self.upcoming=None;self.preload=None;self.crossfade_length=0.0;self.crossfade_progress=0.0;
         self.playing=playing;self.error=None;self.changed=true;Ok(())
     }
@@ -212,7 +223,10 @@ impl Worker {
                 if !output.exclusive {self.eq.process(&mut frame);for sample in &mut frame{*sample*=self.volume;}}
                 for sample in frame {output.append_sample(if self.app.test_mode{0.0}else{sample.clamp(-1.0,1.0)},&mut bytes);}
             }
-            output.write(frames,&bytes)?;Ok(())
+            output.write(frames,&bytes)?;
+            // ALSA null in the isolated UI harness has no hardware clock.
+            if self.app.test_mode&&cfg!(target_os="linux"){std::thread::sleep(Duration::from_secs_f64(frames as f64/output.rate as f64));}
+            Ok(())
         })();
         self.output=Some(output);result
     }
@@ -255,7 +269,7 @@ impl Worker {
             let id=id.to_owned();if let Err(e)=self.load(&id,0.0,true){self.error=Some(e);self.playing=false;}return;
         }
         let was_exclusive=self.output.as_ref().is_some_and(|o|o.exclusive);
-        if was_exclusive {
+        if was_exclusive && !cfg!(target_os="linux") {
             if let Some(deck)=&self.current{
                 let(id,pos)=(deck.id.clone(),deck.position);self.force_shared=true;
                 match self.load(&id,pos,true){Ok(())=>self.notice=Some(format!("Exclusive bị gián đoạn; đã fallback Shared: {error}")),Err(e)=>{self.error=Some(e);self.playing=false;self.output=None;}}
@@ -268,6 +282,7 @@ impl Worker {
         let output=self.output.as_ref();let exclusive=output.is_some_and(|o|o.exclusive);let current=self.current.as_ref();
         let state=json!({"trackId":current.map(|d|d.id.clone()),"playing":self.playing,"position":current.map_or(0.0,|d|d.position.min(d.duration)),"duration":current.map_or(0.0,|d|d.duration),"volume":self.volume,
             "queueIds":self.queue,"shuffle":self.shuffle,"repeatMode":self.repeat,"requestedMode":if b(&self.settings,"exclusiveMode"){"exclusive"}else{"shared"},"outputMode":if exclusive{"exclusive"}else{"shared"},
+            "backend":if cfg!(target_os="linux"){"ALSA"}else{"WASAPI"},"device":s(&self.settings,"alsaDevice"),
             "bitPerfect":exclusive&&!self.app.test_mode&&current.is_some_and(|d|output.is_some_and(|o|d.rate==o.rate&&d.channels==o.channels&&d.bits==o.valid_bits))&&current.and_then(|d|self.app.track(&d.id)).is_some_and(|t|b(&t,"lossless")),
             "sampleRate":output.map_or(0,|o|o.rate),"bitsPerSample":output.map_or(0,|o|o.valid_bits),"channels":output.map_or(0,|o|o.channels),"sourceSampleRate":current.map_or(0,|d|d.rate),"sourceBitsPerSample":current.map_or(0,|d|d.bits),
             "crossfading":self.crossfade_length>0.0,"error":self.error,"notice":self.notice,"muted":self.app.test_mode,"decodedFrames":self.decoded_frames,"transitionCount":self.transition_count,"cueIn":self.upcoming.as_ref().map(|d|d.position),"cueOut":current.map(|d|d.end)});

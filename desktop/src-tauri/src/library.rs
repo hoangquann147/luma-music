@@ -21,7 +21,7 @@ pub fn initialize(root: PathBuf, tools: PathBuf, test_mode: bool) -> Result<App>
     } else {
         dirs::audio_dir().unwrap_or_else(|| dirs::home_dir().unwrap().join("Music"))
     };
-    let defaults = json!({"version":1,"tracks":[],"albums":[],"retiredCopies":[],"settings":{"downloadDirectory":path_string(&music.join("Luma")),"libraryDirectory":path_string(&music.join("Luma/Library")),"ytDlpPath":"bundled","ffmpegPath":"bundled","spotifyClientId":"","spotifyMarket":"VN","minimizeToTray":true,"crossfadeSeconds":0,"automix":false,"exclusiveMode":false,"discordEnabled":false,"discordApplicationId":"","discordShowQuality":true}});
+    let defaults = json!({"version":1,"tracks":[],"albums":[],"retiredCopies":[],"settings":{"downloadDirectory":path_string(&music.join("Luma")),"libraryDirectory":path_string(&music.join("Luma/Library")),"ytDlpPath":"bundled","ffmpegPath":"bundled","spotifyClientId":"","spotifyMarket":"VN","minimizeToTray":true,"crossfadeSeconds":0,"automix":false,"exclusiveMode":false,"alsaDevice":"","discordEnabled":false,"discordApplicationId":"","discordShowQuality":true}});
     let library_path = root.join("library.json");
     let mut library = if library_path.exists() {
         read_json(&library_path)?
@@ -297,7 +297,7 @@ impl App {
         let lib = self.library.lock().unwrap();
         let raw = &lib["settings"];
         let secret = self.secret("spotify-client");
-        json!({"libraryDirectory":raw["libraryDirectory"],"downloadDirectory":raw["downloadDirectory"],"ytDlpPath":raw["ytDlpPath"],"ffmpegPath":raw["ffmpegPath"],"spotifyClientId":raw["spotifyClientId"],"spotifyMarket":raw["spotifyMarket"],"spotifyConfigured":!s(raw,"spotifyClientId").is_empty()&&secret.is_some(),"minimizeToTray":raw["minimizeToTray"],"crossfadeSeconds":raw["crossfadeSeconds"],"automix":raw["automix"],"exclusiveMode":raw["exclusiveMode"],"discordEnabled":raw["discordEnabled"],"discordApplicationId":raw["discordApplicationId"],"discordShowQuality":raw["discordShowQuality"]})
+        json!({"libraryDirectory":raw["libraryDirectory"],"downloadDirectory":raw["downloadDirectory"],"ytDlpPath":raw["ytDlpPath"],"ffmpegPath":raw["ffmpegPath"],"spotifyClientId":raw["spotifyClientId"],"spotifyMarket":raw["spotifyMarket"],"spotifyConfigured":!s(raw,"spotifyClientId").is_empty()&&secret.is_some(),"minimizeToTray":raw["minimizeToTray"],"crossfadeSeconds":raw["crossfadeSeconds"],"automix":raw["automix"],"exclusiveMode":raw["exclusiveMode"],"alsaDevice":raw["alsaDevice"],"platform":std::env::consts::OS,"discordEnabled":raw["discordEnabled"],"discordApplicationId":raw["discordApplicationId"],"discordShowQuality":raw["discordShowQuality"]})
     }
     pub fn add_file(
         &self,
@@ -376,6 +376,7 @@ impl App {
         let mut lib = self.library.lock().unwrap();
         let mut next = lib.clone();
         for (k, v) in object {
+            if k=="alsaDevice" {let value=text(v,128)?;if !value.is_empty()&&!crate::audio::valid_device(&value){return Err("Thiết bị ALSA phải là hw:CARD=...,DEV=...".into())}next["settings"][k]=json!(value);continue;}
             if ["minimizeToTray", "automix", "exclusiveMode", "discordEnabled", "discordShowQuality"].contains(&k.as_str()) {
                 next["settings"][k] = json!(v.as_bool().ok_or("Tùy chọn âm thanh phải là bật/tắt.")?);
                 continue;

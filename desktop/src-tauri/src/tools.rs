@@ -1,3 +1,4 @@
+#[cfg(windows)]
 use crate::common::*;
 use serde_json::Value;
 use std::{
@@ -6,6 +7,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+#[cfg(windows)]
 pub fn ensure(root: &Path) -> Result<PathBuf> {
     let manifest_text =
         include_str!("../resources/tools.sha256.json").trim_start_matches('\u{feff}');
@@ -82,4 +84,10 @@ pub fn ensure(root: &Path) -> Result<PathBuf> {
     }
     fs::write(directory.join(".complete"), fingerprint).map_err(err)?;
     Ok(directory)
+}
+
+#[cfg(target_os="linux")]
+pub fn ensure(_: &std::path::Path)->crate::common::Result<std::path::PathBuf>{
+    for name in ["ffmpeg","ffprobe"] {if !std::path::Path::new("/usr/bin").join(name).is_file(){return Err(format!("Thiếu {name}; cài lại gói Luma cùng các dependencies."))}}
+    Ok(std::path::PathBuf::from("/usr/bin"))
 }

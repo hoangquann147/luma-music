@@ -35,6 +35,8 @@ export interface Settings {
   crossfadeSeconds?: number;
   automix?: boolean;
   exclusiveMode?: boolean;
+  alsaDevice?: string;
+  platform?: string;
   libraryDirectory?: string;
   downloadDirectory: string;
   ytDlpPath: string;
@@ -51,6 +53,8 @@ export interface SettingsUpdate {
   crossfadeSeconds?: number;
   automix?: boolean;
   exclusiveMode?: boolean;
+  alsaDevice?: string;
+  platform?: string;
   libraryDirectory?: string;
   downloadDirectory?: string;
   ytDlpPath?: string;
@@ -155,6 +159,8 @@ export interface BootstrapData {
   albums?: Album[];
 }
 export interface NativePlaybackState {
+  backend?: string;
+  device?: string;
   shuffle: boolean;
   repeatMode: 'off' | 'all' | 'one';
   trackId?: string | null;
@@ -183,6 +189,7 @@ export type NativePlaybackCommand =
   | { op: 'volume'; volume: number }
   | { op: 'equalizer'; settings: { enabled: boolean; preampDb: number; autoHeadroom: boolean; gains: number[] } };
 export interface MusicAPI {
+  audioDevices(): Promise<{id:string;name:string;usb:boolean}[]>;
   discordStatus(): Promise<DiscordStatus>;
   audioCommand(input: NativePlaybackCommand): Promise<NativePlaybackState>;
   audioState(): Promise<NativePlaybackState>;

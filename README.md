@@ -35,3 +35,7 @@ Bộ cài được tạo ở `desktop/artifacts/`. Công cụ đi kèm được 
 Google Drive/Spotify cần cấu hình OAuth riêng. Discord Rich Presence cần Application ID riêng. Chuyển nguồn YouTube lossy sang FLAC không biến thành lossless gốc. Rich Presence chưa tự tìm ảnh bìa trên mạng.
 
 Giấy phép dự án: [MIT](LICENSE). Công cụ có [giấy phép riêng](desktop/THIRD-PARTY-NOTICES.md).
+
+## Linux Mint 22 Cinnamon
+
+Bản Linux dùng ALSA, hỗ trợ chọn USB DAC và Purist trực tiếp. Xem [hướng dẫn cài Mint](desktop/LINUX-MINT.md). Bộ cài Linux được phát hành riêng, không thay bản Windows 1.0.0.

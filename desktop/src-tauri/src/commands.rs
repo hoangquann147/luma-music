@@ -74,6 +74,7 @@ pub fn dispatch(app: &Arc<App>, action: &str, args: Vec<Value>) -> Result<Value>
             let engine = app.audio.lock().unwrap().clone().ok_or("Bộ phát Rust chưa sẵn sàng.")?;
             engine.command(first)
         }
+        "audioDevices" => Ok(crate::audio::devices()),
         "audioState" => {
             let engine = app.audio.lock().unwrap().clone().ok_or("Bộ phát Rust chưa sẵn sàng.")?;
             Ok(engine.snapshot())
@@ -219,6 +220,10 @@ fn open_folder(path: &Path, reveal: bool) -> Result<Value> {
             explorer.arg("/select,");
         }
         explorer.arg(path).spawn().map_err(err)?;
+    }
+    #[cfg(target_os="linux")] {
+        let target=if reveal{path.parent().ok_or("Không có thư mục cha")?}else{path};
+        command(Path::new("/usr/bin/xdg-open")).arg(target).spawn().map_err(err)?;
     }
     Ok(Value::Null)
 }

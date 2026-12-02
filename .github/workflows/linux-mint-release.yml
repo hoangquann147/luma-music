@@ -1,0 +1,99 @@
+name: Luma Linux Mint 22
+on:
+  push:
+    branches: [linux-mint]
+    paths: ['desktop/**', '.github/workflows/linux-mint-release.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: desktop
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Install Linux development and runtime libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libasound2-dev libasound2-plugins libdbus-1-dev libsecret-tools xdg-utils ffmpeg yt-dlp xvfb dbus-x11 desktop-file-utils
+          rustup default stable
+      - uses: actions/cache/restore@v4
+        id: rust-cache
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            desktop/src-tauri/target
+          key: mint22-v1-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}-${{ github.sha }}
+          restore-keys: |
+            mint22-v1-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}-
+            mint22-v1-
+      - name: Build interface and test native Linux playback
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          cargo test --manifest-path src-tauri/Cargo.toml --release -- --test-threads=1
+          cargo build --manifest-path src-tauri/Cargo.toml --release
+      - name: Build and install Mint package
+        run: |
+          python3 scripts/package-linux.py
+          sudo apt-get install -y ./artifacts/luma_1.1.0_mint22_amd64.deb
+          desktop-file-validate /usr/share/applications/luma.desktop
+          if ldd /usr/bin/luma | grep 'not found'; then exit 1; fi
+          python3 scripts/verify-linux.py
+          mkdir -p "$HOME/.config/Luma-Rust"
+          printf 'preserve-profile\n' > "$HOME/.config/Luma-Rust/package-qa-sentinel"
+          sudo apt-get remove -y luma
+          test -f "$HOME/.config/Luma-Rust/package-qa-sentinel"
+          test ! -e /usr/bin/luma
+          python3 -c 'import json; p="artifacts/LINUX-VERIFICATION.json"; r=json.load(open(p)); r["uninstall"]=True; r["profilePreserved"]=True; json.dump(r,open(p,"w"),indent=2)'
+          cp LINUX-MINT.md artifacts/
+      - uses: actions/cache/save@v4
+        if: always() && steps.rust-cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            desktop/src-tauri/target
+          key: mint22-v1-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}-${{ github.sha }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Luma-Linux-Mint22-amd64
+          path: desktop/artifacts/
+          if-no-files-found: ignore
+      - name: Publish checked Linux installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BUILD_COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib,subprocess
+          def api(path,*args):
+              return json.loads(subprocess.check_output(['gh','api',*args,f'repos/{os.environ["GH_REPO"]}/{path}']))
+          tag='linux-v1.1.0'
+          releases=api('releases?per_page=100')
+          existing=next((r for r in releases if r['tag_name']==tag),None)
+          if existing:
+              raise SystemExit('Linux release already exists; refusing to overwrite a published build')
+          files=['artifacts/luma_1.1.0_mint22_amd64.deb','artifacts/SHA256SUMS.txt','artifacts/LINUX-VERIFICATION.json','artifacts/LINUX-MINT.md']
+          subprocess.run(['gh','release','create',tag,*files,'--draft','--target',os.environ['BUILD_COMMIT'],'--title','Luma Linux 1.1.0 — Mint 22 Cinnamon','--notes-file','LINUX-MINT.md'],check=True)
+          release=next(r for r in api('releases?per_page=100') if r['tag_name']==tag)
+          for file in files:
+              p=pathlib.Path(file);asset=next(a for a in release['assets'] if a['name']==p.name)
+              assert asset['digest']=='sha256:'+hashlib.sha256(p.read_bytes()).hexdigest(),p.name
+          published=api(f'releases/{release["id"]}','--method','PATCH','-F','draft=false','-f','make_latest=false')
+          assert not published['draft']
+          print(published['html_url'])
+          PY

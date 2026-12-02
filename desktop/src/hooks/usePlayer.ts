@@ -131,8 +131,8 @@ function useNativePlayer(tracks: Track[], onError: (message: string) => void) {
   }, [tracks, queueIds, state.queueIds]);
   const exclusive = state.outputMode === 'exclusive';
   const eqStatus = exclusive
-    ? 'WASAPI Exclusive · bỏ qua EQ, âm lượng phần mềm và chuyển tiếp để giữ tín hiệu gốc.'
-    : `${equalizer.enabled ? 'Equalizer Rust đang bật' : 'Equalizer đang tắt'} · WASAPI Shared${state.sampleRate ? ` · ${state.sampleRate / 1000} kHz` : ''}`;
+    ? 'Purist / Exclusive · bỏ qua EQ, âm lượng phần mềm và chuyển tiếp để giữ tín hiệu gốc.'
+    : `${equalizer.enabled ? 'Equalizer Rust đang bật' : 'Equalizer đang tắt'} · Đầu ra hệ thống${state.sampleRate ? ` · ${state.sampleRate / 1000} kHz` : ''}`;
   const effectivePreampDb = useMemo(() => exclusive ? 0 : calculatePreamp(equalizer, state.sampleRate || 48000), [equalizer, exclusive, state.sampleRate]);
   return {
     track: tracks.find(track => track.id === state.trackId), playing: state.playing,

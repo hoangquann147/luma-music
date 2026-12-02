@@ -129,7 +129,7 @@ async fn publish<S:AsyncRead+AsyncWrite+Unpin>(stream:&mut Wire<S>,activity:&Val
 }
 pub fn start(app:Arc<App>) {
     if app.test_mode {return;}
-    #[cfg(windows)] std::thread::spawn(move || {
+    #[cfg(any(windows,target_os="linux"))] std::thread::spawn(move || {
         let runtime=match tokio::runtime::Builder::new_current_thread().enable_all().build(){Ok(r)=>r,Err(e)=>{report(false,&e.to_string(),&Value::Null);return;}};
         runtime.block_on(async move {
             let mut connection=None; let mut application_id=String::new(); let mut previous=Value::Null;
@@ -191,4 +191,17 @@ pub fn start(app:Arc<App>) {
     #[test] fn idle_polling_preserves_partial_frames(){let runtime=tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();runtime.block_on(async {let (client,mut server)=tokio::io::duplex(4096);let mut client=Wire::new(client);let packet=frame(3,&json!({"ping":42})).unwrap();server.write_all(&packet[..5]).await.unwrap();assert!(tokio::time::timeout(Duration::from_millis(5),receive(&mut client)).await.is_err());assert_eq!(client.incoming.len(),5);server.write_all(&packet[5..]).await.unwrap();let (opcode,value)=receive(&mut client).await.unwrap();assert_eq!(opcode,3);assert_eq!(value["ping"],42);});}
     #[test] fn discord_rpc_errors_are_reported(){let runtime=tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();runtime.block_on(async {let (client,server)=tokio::io::duplex(4096);let (mut client,mut server)=(Wire::new(client),Wire::new(server));let task=tokio::spawn(async move {let (_,p)=receive(&mut server).await.unwrap();send(&mut server,1,&json!({"nonce":p["nonce"],"evt":"ERROR","data":{"message":"Invalid application"}})).await.unwrap();});assert!(publish(&mut client,&Value::Null).await.unwrap_err().contains("Invalid application"));task.await.unwrap();});}
     #[test] fn rpc_acknowledgement_and_ping_are_handled_without_discord(){let runtime=tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();runtime.block_on(async {let (client,server)=tokio::io::duplex(4096);let (mut client,mut server)=(Wire::new(client),Wire::new(server));let task=tokio::spawn(async move {let (op,p)=receive(&mut server).await.unwrap();assert_eq!(op,1);assert_eq!(p["cmd"],"SET_ACTIVITY");send(&mut server,3,&json!({"ping":1})).await.unwrap();let (op,_)=receive(&mut server).await.unwrap();assert_eq!(op,4);send(&mut server,1,&json!({"nonce":p["nonce"],"data":null})).await.unwrap();});publish(&mut client,&Value::Null).await.unwrap();task.await.unwrap();});}
+}
+
+#[cfg(target_os="linux")]
+async fn connect(application_id:&str)->Result<Wire<tokio::net::UnixStream>> {
+    let mut roots=Vec::new();
+    for key in ["XDG_RUNTIME_DIR","TMPDIR","TMP","TEMP"]{if let Some(value)=std::env::var_os(key){roots.push(std::path::PathBuf::from(value));}}
+    roots.push(std::path::PathBuf::from("/tmp"));
+    for root in roots {for sub in ["","app/com.discordapp.Discord","snap.discord"] {for index in 0..10 {
+        if let Ok(stream)=tokio::net::UnixStream::connect(root.join(sub).join(format!("discord-ipc-{index}"))).await {
+            let mut wire=Wire::new(stream);send(&mut wire,0,&json!({"v":1,"client_id":application_id})).await?;reply(&mut wire,None).await?;return Ok(wire);
+        }
+    }}}
+    Err("Mở Discord desktop để dùng Rich Presence trên Linux.".into())
 }

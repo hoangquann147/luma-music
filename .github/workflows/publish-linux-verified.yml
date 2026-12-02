@@ -18,7 +18,7 @@ jobs:
           run-id: 46932311264
           github-token: ${{ github.token }}
           path: desktop/artifacts
-      - name: Publish the installer that passed Linux checks
+      - name: Publish checked installer and report GitHub permission errors
         working-directory: desktop
         env:
           GH_TOKEN: ${{ github.token }}

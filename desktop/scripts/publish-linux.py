@@ -8,8 +8,11 @@ def api(path,method='GET',data=None,binary=False):
     assert url.startswith(f'https://api.github.com/repos/{repo}/') or url.startswith(f'https://uploads.github.com/repos/{repo}/')
     payload=data if binary else json.dumps(data).encode() if data is not None else None
     request=urllib.request.Request(url,data=payload,method=method,headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','User-Agent':'Luma-release','Content-Type':'application/octet-stream' if binary else 'application/json'})
-    with urllib.request.urlopen(request,timeout=120) as response:
-        content=response.read();return json.loads(content) if content else None
+    try:
+        with urllib.request.urlopen(request,timeout=120) as response:
+            content=response.read();return json.loads(content) if content else None
+    except urllib.error.HTTPError as error:
+        print("GitHub API response:",error.code,error.read().decode());raise
 report=json.loads(pathlib.Path('artifacts/LINUX-VERIFICATION.json').read_text())
 assert report['ok'] and report['installedDeb'] and report['uninstall'] and report['profilePreserved']
 assert report['errors']==[] and all(c['ok'] for c in report['checks'])

@@ -1,8 +1,6 @@
 name: Publish checked Mint installer
 on:
-  push:
-    branches: [linux-mint]
-    paths: ['.github/workflows/publish-linux-verified.yml']
+  workflow_dispatch:
 permissions:
   contents: write
   actions: read

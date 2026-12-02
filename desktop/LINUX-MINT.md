@@ -41,3 +41,5 @@ sudo apt remove luma
 ## Build và phạm vi kiểm chứng
 
 Xem workflow `.github/workflows/linux-mint-release.yml`. CI Ubuntu 24.04 biên dịch Rust, chạy kiểm thử PCM/ALSA null, cài `.deb`, kiểm tra WebKitGTK thật và gỡ gói trong môi trường riêng. ALSA null xác minh logic đàm phán/ghi PCM; không thay thế thử nghe, kiểm tra USB hay đo bit-perfect trên DAC vật lý. Chưa xác minh tài khoản OAuth/Discord thật và từng mẫu USB DAC trong CI.
+
+Bản 1.1.0 đã đạt 42 kiểm thử Rust và 12 kiểm tra ứng dụng sau khi cài, bao gồm Purist từ chối plugin và dừng khi DAC không mở được. Kiểm tra gỡ gói/giữ hồ sơ cũng đạt. File cài đã kiểm chứng ở artifact của [run 46932311264](https://github.com/hoangquann147/luma-music/actions/runs/46932311264/artifacts/15632929659). Trạng thái run có thể hiện failure ở bước đăng Release: API trả `403 Resource not accessible by integration`; build và kiểm tra bản cài đã thành công. Các lần push tiếp theo tạo artifact; đăng Release là tùy chọn thủ công sau khi quyền tích hợp được xử lý.

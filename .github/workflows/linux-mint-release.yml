@@ -4,6 +4,11 @@ on:
     branches: [linux-mint]
     paths: ['desktop/**', '.github/workflows/linux-mint-release.yml']
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish a release after verifying GitHub integration permissions
+        type: boolean
+        default: false
 permissions:
   contents: write
 jobs:
@@ -73,6 +78,7 @@ jobs:
           path: desktop/artifacts/
           if-no-files-found: ignore
       - name: Publish checked Linux installer
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

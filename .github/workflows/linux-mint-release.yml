@@ -8,6 +8,7 @@ permissions:
   contents: write
 jobs:
   linux:
+    if: "!contains(github.event.head_commit.message, '[publish-verified-linux]')"
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     defaults:
@@ -76,24 +77,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           BUILD_COMMIT: ${{ github.sha }}
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          import hashlib,json,os,pathlib,subprocess
-          def api(path,*args):
-              return json.loads(subprocess.check_output(['gh','api',*args,f'repos/{os.environ["GH_REPO"]}/{path}']))
-          tag='linux-v1.1.0'
-          releases=api('releases?per_page=100')
-          existing=next((r for r in releases if r['tag_name']==tag),None)
-          if existing:
-              raise SystemExit('Linux release already exists; refusing to overwrite a published build')
-          files=['artifacts/luma_1.1.0_mint22_amd64.deb','artifacts/SHA256SUMS.txt','artifacts/LINUX-VERIFICATION.json','artifacts/LINUX-MINT.md']
-          subprocess.run(['gh','release','create',tag,*files,'--draft','--target',os.environ['BUILD_COMMIT'],'--title','Luma Linux 1.1.0 — Mint 22 Cinnamon','--notes-file','LINUX-MINT.md'],check=True)
-          release=next(r for r in api('releases?per_page=100') if r['tag_name']==tag)
-          for file in files:
-              p=pathlib.Path(file);asset=next(a for a in release['assets'] if a['name']==p.name)
-              assert asset['digest']=='sha256:'+hashlib.sha256(p.read_bytes()).hexdigest(),p.name
-          published=api(f'releases/{release["id"]}','--method','PATCH','-F','draft=false','-f','make_latest=false')
-          assert not published['draft']
-          print(published['html_url'])
-          PY
+        run: python3 scripts/publish-linux.py

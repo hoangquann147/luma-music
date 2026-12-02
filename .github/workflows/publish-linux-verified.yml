@@ -1,0 +1,27 @@
+name: Publish checked Mint installer
+on:
+  push:
+    branches: [linux-mint]
+    paths: ['.github/workflows/publish-linux-verified.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Luma-Linux-Mint22-amd64
+          run-id: 46932311264
+          github-token: ${{ github.token }}
+          path: desktop/artifacts
+      - name: Publish the installer that passed Linux checks
+        working-directory: desktop
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BUILD_COMMIT: 15de3ee85d37a2f0eac22a9e09eec2194c611c75
+        run: python3 scripts/publish-linux.py
